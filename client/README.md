@@ -1,6 +1,6 @@
 # Клиент Questionnaire
 
-React + TypeScript + Vite. Инструкции по запуску, архитектуре, API и проверкам находятся в [корневом README](../README.md).
+React + TypeScript + Vite. Инструкции по запуску, архитектуре, API и проверкам находятся в [руководстве разработчика](../docs/development.md).
 
 Команды из каталога client:
 
