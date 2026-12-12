@@ -1,35 +1,4 @@
 import { SurveyTheme } from '@/entities/surveyTheme/model/types';
-import React from 'react';
+
 import { Link } from 'react-router-dom';
-
-interface ThemeItemProps {
-  theme: SurveyTheme;
-  onDelete?: (id: number) => void;
-}
-
-const ThemeItem: React.FC<ThemeItemProps> = ({ theme, onDelete }) => {
-  return (
-    <Link
-      key={theme.id}
-      to={`/theme/${theme.id}`}
-      className="bg-gradient-to-r from-blue-100 to-purple-100 rounded-lg shadow-md transition-transform transform hover:scale-105 flex flex-col items-center justify-center h-52 cursor-pointer"
-    >
-      <div className="text-purple-700 transition duration-300 font-semibold text-lg text-center">
-        {theme.title}
-      </div>
-      {onDelete && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete?.(theme.id);
-          }}
-          className="mt-2 text-red-600 hover:text-red-500 transition duration-300"
-        >
-          Удалить
-        </button>
-      )}
-    </Link>
-  );
-};
-
-export default ThemeItem;
+export default function ThemeItem({theme}:{theme:SurveyTheme;onDelete?:(id:number)=>void}){return <Link to={`/theme/${theme.id}`} className="group flex min-h-36 flex-col justify-between rounded-xl border border-[var(--border)] bg-white p-5 shadow-[var(--shadow)] transition-colors hover:border-orange-300 hover:bg-orange-50/40"><span className="text-xs text-[var(--muted)]">Тема опросов</span><span className="text-lg font-medium text-[var(--foreground)]">{theme.title}</span><span className="text-sm font-medium text-[var(--accent)]">Посмотреть опросы <span aria-hidden="true">↗</span></span></Link>}

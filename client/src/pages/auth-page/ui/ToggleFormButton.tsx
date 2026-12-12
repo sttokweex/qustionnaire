@@ -1,27 +1,26 @@
-import React from 'react';
+import { Button } from '@/shared/ui';
 
-interface ToggleFormButtonProps {
-  isLogin: boolean;
-  setIsLogin: (isLogin: boolean) => void;
-}
-
-const ToggleFormButton: React.FC<ToggleFormButtonProps> = ({
+export default function ToggleFormButton({
   isLogin,
   setIsLogin,
-}) => {
+  disabled,
+}: {
+  isLogin: boolean;
+  setIsLogin: (value: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
-    <div className="text-center mt-4">
-      <span className="text-sm">
-        {isLogin ? 'No account?' : 'Already have an account?'}
-      </span>
-      <button
-        className="text-blue-400 hover:underline ml-1"
+    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-1 text-sm text-[var(--secondary)]">
+      <span>{isLogin ? 'Нет аккаунта?' : 'Уже есть аккаунт?'}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled}
+        className="min-h-8 px-2 text-[var(--accent)]"
         onClick={() => setIsLogin(!isLogin)}
       >
-        {isLogin ? 'Register' : 'Login'}
-      </button>
+        {isLogin ? 'Зарегистрироваться' : 'Войти'}
+      </Button>
     </div>
   );
-};
-
-export default ToggleFormButton;
+}
