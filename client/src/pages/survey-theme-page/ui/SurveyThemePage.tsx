@@ -1,106 +1,78 @@
-import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Header } from '@/widgets/header';
-import { useAddSurveyMutation, useSurveysByTheme } from '@/shared/http';
-import { Refetch } from '@/shared/types/interfaces';
-import SurveyForm from './SurveyForm';
+import {
+  useAddSurveyMutation,
+  useSurveysByTheme,
+} from '@/entities/survey/api/queries';
+import { useSurveyThemes } from '@/entities/surveyTheme/api/queries';
+import { UserData } from '@/entities/user/model/types';
+import { errorMessage } from '@/shared/api/errors';
+import SurveyForm, { SurveyFormData } from './SurveyForm';
 import SurveyList from './SurveyList';
-import { UserData } from '@/entity/user';
 
-interface SurveyThemePageProps {
-  userData: UserData;
-  refetch: Refetch;
+export default function SurveyThemePage({ userData }: { userData: UserData }) {
+  const { themeId } = useParams();
+  const id = Number(themeId);
+  if (!Number.isSafeInteger(id) || id < 1) return <div>Invalid theme.</div>;
+  return <ThemeContent key={id} themeId={id} userData={userData} />;
 }
-interface Question {
-  questionText: string;
-  answerOptions: string;
-  answerType: string;
-}
-interface Survey {
-  questions: Question[];
-  title: string;
-  flag: string;
-}
-const SurveyThemePage: React.FC<SurveyThemePageProps> = ({
+function ThemeContent({
+  themeId,
   userData,
-  refetch,
-}) => {
+}: {
+  themeId: number;
+  userData: UserData;
+}) {
   const navigate = useNavigate();
-  const addSurveyMutation = useAddSurveyMutation();
-  const { title } = useParams<{ title: string }>();
-
-  if (!title) {
-    return <div>Error: title is missing in the URL.</div>;
-  }
-
-  const {
-    data: surveys = [],
-    isLoading,
-    refetch: refetchThemes,
-  } = useSurveysByTheme(title);
-
-  useEffect(() => {
-    refetchThemes();
-  }, [title, refetchThemes]);
-
-  const onSubmit = async (data: Survey) => {
-    console.log(data, data.questions[0]);
-    const isPrivate = data.flag === 'private';
-    const formData = {
-      survey: {
-        title: data.title,
-        questions: data.questions.map((question: Question) => ({
-          questionText: question.questionText,
-          answerOptions: question.answerOptions
-            .split(',')
-            .map((option: string) => option.trim())
-            .filter((option: string) => option),
-          answerType: question.answerType,
-        })),
-      },
-      themeTitle: title,
-      flag: isPrivate,
-    };
-
-    try {
-      await addSurveyMutation.mutateAsync(formData);
-      refetchThemes();
-    } catch (error: any) {
-      throw new Error(
-        error.response?.data?.message || 'Error adding the survey.',
-      );
-    }
+  const create = useAddSurveyMutation();
+  const { data: surveys = [], isPending, error } = useSurveysByTheme(themeId);
+  const { data: themes } = useSurveyThemes();
+  const title =
+    themes?.find((theme) => theme.id === themeId)?.title || 'Surveys';
+  const onSubmit = async (data: SurveyFormData) => {
+    await create.mutateAsync({
+      themeId,
+      title: data.title,
+      hidden: data.flag === 'private',
+      questions: data.questions.map((question) => ({
+        questionText: question.questionText,
+        answerType: question.answerType,
+        answerOptions:
+          question.answerType === 'open'
+            ? []
+            : question.answerOptions
+                .split(/\r?\n/)
+                .map((option) => option.trim())
+                .filter(Boolean),
+      })),
+    });
   };
-
   return (
-    <div className="h-screen w-full bg-gray-50">
-      <Header username={userData.username} onRefetch={refetch} />
+    <div className="min-h-screen w-full bg-gray-50">
+      <Header username={userData.username} />
       <div className="p-4">
         <button
-          onClick={() => navigate(-1)}
-          className="mb-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition duration-300"
+          onClick={() => navigate('/home')}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg"
         >
           Back to Themes
         </button>
       </div>
-      {isLoading && (
-        <div className="text-gray-600 text-center">Loading surveys...</div>
-      )}
       {userData.role === 'admin' && (
-        <div className="add-survey-section my-6 p-4 bg-white rounded-lg shadow md:my-8">
+        <div className="my-6 p-4 bg-white rounded-lg shadow">
           <SurveyForm onSubmit={onSubmit} />
         </div>
       )}
       <h1 className="text-3xl font-bold text-center mb-4 text-purple-800">
-        Surveys for the Theme: {title}
+        {title}
       </h1>
-      <SurveyList
-        surveys={surveys}
-        themeTitle={title}
-        isAdmin={userData.role == 'admin'}
-      />
+      {isPending ? (
+        <div>Loading surveys...</div>
+      ) : error ? (
+        <div role="alert">{errorMessage(error)}</div>
+      ) : (
+        <SurveyList surveys={surveys} isAdmin={userData.role === 'admin'} />
+      )}
     </div>
   );
-};
-
-export default SurveyThemePage;
+}

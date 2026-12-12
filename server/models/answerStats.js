@@ -1,5 +1,5 @@
 import { DataTypes } from 'sequelize';
-import sequelize from '../router/db-connector.js';
+import sequelize from '../db/connection.js';
 import SurveyQuestions from './surveyQuestions.js';
 import Survey from './survey.js';
 

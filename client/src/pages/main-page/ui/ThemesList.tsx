@@ -2,10 +2,10 @@
 
 import React from 'react';
 import ThemeItem from './ThemeItem';
-import { SurveyTheme } from '@/entity/surveyTheme';
+import { SurveyTheme } from '@/entities/surveyTheme/model/types';
 interface ThemesListProps {
   themes: SurveyTheme[];
-  onDelete?: (id: string) => void;
+  onDelete?: (id: number) => void;
 }
 const ThemesList: React.FC<ThemesListProps> = ({ themes, onDelete }) => {
   return (

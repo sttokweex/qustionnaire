@@ -1,7 +1,8 @@
+import { errorMessage } from '@/shared/api/errors';
 import React from 'react';
 import { useForm, SubmitHandler } from 'react-hook-form';
 import { toast } from 'react-toastify'; // Import toast
-import { useAddSurveyThemeMutation } from '@/shared/http';
+import { useAddSurveyThemeMutation } from '@/entities/surveyTheme/api/queries';
 
 interface FormValues {
   title: string;
@@ -21,11 +22,8 @@ const AddThemeForm: React.FC<{ onThemeAdded: () => void }> = ({
     try {
       await addThemeMutation.mutateAsync(data);
       onThemeAdded();
-    } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.message ||
-        'Error adding theme. Please try again.';
-      toast.error(errorMessage);
+    } catch (error: unknown) {
+      toast.error(errorMessage(error));
     }
   };
 
@@ -39,6 +37,7 @@ const AddThemeForm: React.FC<{ onThemeAdded: () => void }> = ({
           <input
             {...register('title', { required: 'Theme title is required' })}
             placeholder="Theme title"
+            maxLength={255}
             className={`border ${errors.title ? 'border-red-600' : 'border-gray-300'} rounded-lg p-3 w-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300 shadow-sm`}
           />
           {errors.title && (
@@ -49,6 +48,7 @@ const AddThemeForm: React.FC<{ onThemeAdded: () => void }> = ({
         </div>
         <button
           type="submit"
+          disabled={addThemeMutation.isPending}
           className="bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-400 transition duration-300 shadow-md"
         >
           Add Theme

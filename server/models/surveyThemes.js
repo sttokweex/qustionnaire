@@ -1,5 +1,5 @@
 import { DataTypes } from 'sequelize';
-import sequelize from '../router/db-connector.js';
+import sequelize from '../db/connection.js';
 
 const SurveyThemes = sequelize.define(
   'surveytheme',

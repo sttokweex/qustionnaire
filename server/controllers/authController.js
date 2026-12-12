@@ -1,169 +1,41 @@
-import User from '../models/user.js';
-import bcrypt from 'bcrypt';
-import tokenService from '../service/token-service.js';
-import ApiError from '../exceptions/api-error.js';
-import secret from '../config.js';
-
-class authController {
-  async registration(request, reply) {
-    try {
-      const { username, password } = request.body;
-      const role = username == 'admin' ? 'admin' : 'user';
-
-      if (password.length < 5 || password.length > 10) {
-        throw ApiError.BadRequest(
-          'Password must be more than 5 characters and less than 10',
+export function createAuthController(service, config) {
+  const cookieOptions = {
+    httpOnly: true,
+    secure: config.production,
+    sameSite: 'lax',
+    path: '/api',
+    maxAge: config.cookieMaxAge,
+  };
+  const respond = (result, reply) => {
+    const { refreshToken, ...body } = result;
+    reply.header('Cache-Control', 'no-store');
+    reply.setCookie('refreshToken', refreshToken, cookieOptions);
+    return body;
+  };
+  return {
+    registration: async (request, reply) => {
+      const result = await service.registration(request.body);
+      reply.code(201);
+      return respond(result, reply);
+    },
+    login: async (request, reply) =>
+      respond(await service.login(request.body), reply),
+    refresh: async (request, reply) => {
+      try {
+        return respond(
+          await service.refresh(request.cookies.refreshToken),
+          reply,
         );
+      } catch (error) {
+        if (error.statusCode === 401)
+          reply.clearCookie('refreshToken', { path: '/api' });
+        throw error;
       }
-
-      const candidate = await User.findOne({ where: { username } });
-
-      if (candidate) {
-        throw ApiError.BadRequest('User already exists');
-      }
-
-      const hashPassword = bcrypt.hashSync(password, 8);
-      const user = await User.create({
-        username,
-        password: hashPassword,
-        role: role,
-      });
-
-      const tokens = tokenService.generateTokens({
-        id: user.id,
-        role: user.role,
-        username: user.username,
-      });
-
-      await tokenService.saveToken(user.id, tokens.refreshToken);
-      reply.setCookie('refreshToken', tokens.refreshToken, {
-        maxAge: secret.cookie_max_age,
-        httpOnly: true,
-      });
-
-      return {
-        ...tokens,
-        user: {
-          id: user.id,
-          role: user.role,
-          username: user.username,
-        },
-      };
-    } catch (e) {
-      reply.status(e.status || 500).send({
-        message: e.message || 'Registration error',
-      });
-    }
-  }
-
-  async login(request, reply) {
-    try {
-      const { username, password } = request.body;
-
-      const user = await User.findOne({ where: { username } });
-
-      if (!user) {
-        throw ApiError.BadRequest('User not found');
-      }
-
-      const validPassword = bcrypt.compareSync(password, user.password);
-
-      if (!validPassword) {
-        throw ApiError.BadRequest('Invalid password');
-      }
-
-      const tokens = tokenService.generateTokens({
-        id: user.id,
-        role: user.role,
-        username: user.username,
-      });
-
-      await tokenService.saveToken(user.id, tokens.refreshToken);
-      reply.setCookie('refreshToken', tokens.refreshToken, {
-        maxAge: secret.cookie_max_age,
-        httpOnly: true,
-      });
-
-      return {
-        ...tokens,
-        user: {
-          id: user.id,
-          role: user.role,
-          username: user.username,
-        },
-      };
-    } catch (e) {
-      reply.status(e.status || 500).send({
-        message: e.message || 'Login error',
-      });
-    }
-  }
-
-  async logout(request, reply) {
-    try {
-      const { refreshToken } = request.cookies;
-
-      if (!refreshToken) {
-        throw ApiError.BadRequest('Token not found');
-      }
-
-      await tokenService.removeToken(refreshToken);
-      reply.clearCookie('refreshToken');
-
-      return { message: 'Successfully logged out' };
-    } catch (e) {
-      reply.status(400).send({ message: 'Logout error' });
-    }
-  }
-
-  async refresh(request, reply) {
-    try {
-      const { refreshToken } = request.cookies;
-
-      if (!refreshToken) {
-        throw ApiError.UnauthorizedError('Unauthorized');
-      }
-
-      const userData = tokenService.validateRefreshToken(refreshToken);
-      const tokenFromDb = await tokenService.findToken(refreshToken);
-
-      if (!userData || !tokenFromDb) {
-        await tokenService.removeToken(refreshToken);
-        throw ApiError.UnauthorizedError('no');
-      }
-
-      const user = await User.findOne({ where: { id: userData.id } });
-
-      if (!user) {
-        throw ApiError.UnauthorizedError('User not found');
-      }
-
-      const tokens = tokenService.generateTokens({
-        id: user.id,
-        role: user.role,
-        username: user.username,
-      });
-
-      await tokenService.saveToken(user.id, tokens.refreshToken);
-      reply.setCookie('refreshToken', tokens.refreshToken, {
-        maxAge: secret.cookie_max_age,
-        httpOnly: true,
-      });
-
-      return {
-        ...tokens,
-        user: {
-          id: user.id,
-          role: user.role,
-          username: user.username,
-        },
-      };
-    } catch (e) {
-      reply.status(e.status || 500).send({
-        message: e.message || 'Token refresh error',
-      });
-    }
-  }
+    },
+    logout: async (request, reply) => {
+      await service.logout(request.cookies.refreshToken);
+      reply.clearCookie('refreshToken', { path: '/api' });
+      return { message: 'Logged out' };
+    },
+  };
 }
-
-export default new authController();

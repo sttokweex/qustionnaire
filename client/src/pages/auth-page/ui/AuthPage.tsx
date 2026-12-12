@@ -1,9 +1,12 @@
+import { errorMessage } from '@/shared/api/errors';
 import { FC, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
-import { useLoginMutation, useRegistrationMutation } from '@/shared/http';
+import {
+  useLoginMutation,
+  useRegistrationMutation,
+} from '@/features/auth/api/auth';
 import ToggleFormButton from './ToggleFormButton';
-import 'react-toastify/dist/ReactToastify.css';
 
 interface FormData {
   username: string;
@@ -25,11 +28,8 @@ const AuthPage: FC = () => {
         await registerMutation.mutateAsync(data);
         toast.success('Registration successful!');
       }
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          'An error occurred. Please try again.',
-      );
+    } catch (error: unknown) {
+      toast.error(errorMessage(error));
     }
   };
 
@@ -42,13 +42,19 @@ const AuthPage: FC = () => {
         <form onSubmit={handleSubmit(onSubmit)}>
           <div className="flex flex-col space-y-4">
             <input
-              {...register('username')}
+              {...register('username', { required: true })}
+              required
+              maxLength={64}
+              pattern="[a-zA-Z0-9_.-]+"
               placeholder="Username"
               type="text"
               className="border border-gray-300 bg-gray-100 text-gray-800 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
             />
             <input
-              {...register('password')}
+              {...register('password', { required: true })}
+              required
+              minLength={isLogin ? 1 : 8}
+              maxLength={72}
               placeholder="Password"
               type="password"
               className="border border-gray-300 bg-gray-100 text-gray-800 p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
@@ -56,6 +62,7 @@ const AuthPage: FC = () => {
           </div>
           <button
             type="submit"
+            disabled={loginMutation.isPending || registerMutation.isPending}
             className="bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 px-4 rounded-lg mt-4 w-full transition duration-300"
           >
             {isLogin ? 'Login' : 'Register'}

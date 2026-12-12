@@ -1,185 +1,138 @@
-import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Header } from '@/widgets/header';
-import { useSubmitSurveyMutation } from '@/shared/http';
-import { Refetch } from '@/shared/types/interfaces';
+import { useSubmitSurveyMutation } from '@/entities/survey/api/queries';
+import { UserData } from '@/entities/user/model/types';
+import { errorMessage } from '@/shared/api/errors';
 import { useSurvey } from '../hooks/useSurvey';
 import Question from './Question';
 import QuestionNavigation from './QuestionNavigation';
 import QuestionNumbers from './QuestionNumbers';
 import SurveyResults from './SurveyResults';
-import 'react-toastify/dist/ReactToastify.css';
-import { UserData } from '@/entity/user';
 
-interface QuestionPageProps {
-  userData: UserData;
-  refetch: Refetch;
+export default function QuestionPage({ userData }: { userData: UserData }) {
+  const { surveyId } = useParams();
+  const id = Number(surveyId);
+  if (!Number.isSafeInteger(id) || id < 1) return <div>Invalid survey.</div>;
+  return (
+    <SurveyContent
+      key={`${userData.id}:${id}`}
+      surveyId={id}
+      userData={userData}
+    />
+  );
 }
-
-const QuestionPage: React.FC<QuestionPageProps> = ({ userData, refetch }) => {
-  const { surveyTitle, title } = useParams<{
-    surveyTitle: string;
-    title: string;
-  }>();
-
+function SurveyContent({
+  surveyId,
+  userData,
+}: {
+  surveyId: number;
+  userData: UserData;
+}) {
   const navigate = useNavigate();
-
-  if (!surveyTitle || !title) {
-    return <div>Error: title is missing.</div>;
-  }
-
-  const {
-    isLoading,
-    error,
-    currentQuestionIndex,
-    setCurrentQuestionIndex,
-    userAnswers,
-    singleSelectedOption,
-    setSingleSelectedOption,
-    multipleSelectedOptions,
-    setMultipleSelectedOptions,
-    openAnswer,
-    setOpenAnswer,
-    surveyCompleted,
-    setSurveyCompleted,
-    questions,
-    answers,
-  } = useSurvey(surveyTitle);
-
-  const submitSurveyMutation = useSubmitSurveyMutation();
-
-  if (isLoading) return <div>Loading...</div>;
-
-  if (error) return <div>Error loading questions: {error.message}</div>;
-
-  if (!questions.length) return <div>No questions available.</div>;
-
-  const currentQuestion = questions[currentQuestionIndex];
-
-  const handleOptionChange = (option: string) => {
-    if (currentQuestion.answerType === 'multiple') {
-      setMultipleSelectedOptions((prev) =>
-        prev.includes(option)
-          ? prev.filter((o) => o !== option)
-          : [...prev, option],
-      );
-    } else {
-      setSingleSelectedOption(option);
-    }
-  };
-
-  const handleNextQuestion = () => {
-    if (currentQuestionIndex + 1 < questions.length) {
-      setCurrentQuestionIndex(currentQuestionIndex + 1);
-    }
-  };
-
-  const handlePrevQuestion = () => {
-    if (currentQuestionIndex > 0) {
-      setCurrentQuestionIndex(currentQuestionIndex - 1);
-    }
-  };
-
-  const results = surveyCompleted
-    ? questions.map((question) => {
-        const userAnswer = userAnswers[question.id];
-
-        if (['single', 'multiple'].includes(question.answerType)) {
-          const validAnswers = answers.map((answer) => answer.answerText);
-          const filteredAnswer = Array.isArray(userAnswer)
-            ? userAnswer.filter((answer) => validAnswers.includes(answer))
-            : validAnswers.includes(userAnswer)
-              ? userAnswer
-              : null;
-
-          return {
-            questionId: question.id,
-            userAnswer: filteredAnswer || null,
-          };
-        } else {
-          return {
-            questionId: question.id,
-            userAnswer: userAnswers[question.id] || null,
-          };
-        }
-      })
-    : null;
-
-  const sendResults = async () => {
-    if (results) {
-      try {
-        await submitSurveyMutation.mutateAsync({
-          endedSurvey: {
-            surveyTitle: surveyTitle,
-            title: title,
-            userId: userData.id,
-          },
-          answerStats: results.map((result) => ({
-            questionId: result.questionId,
-            answerText: Array.isArray(result.userAnswer)
-              ? result.userAnswer.join(', ')
-              : result.userAnswer || '',
-          })),
-        });
-        toast.success('Survey results successfully submitted!');
-
-        setTimeout(() => {
-          navigate(-1);
-        }, 500);
-      } catch (error) {
-        toast.error('Error submitting survey results. Please try again.');
-      }
-    }
-  };
-
-  const isAllAnswered = questions.every((q) => {
-    const answer = userAnswers[q.id];
-
-    return (
-      answer !== undefined &&
-      answer !== '' &&
-      (Array.isArray(answer) ? answer.length !== 0 : true)
+  const state = useSurvey(surveyId, userData.id);
+  const submit = useSubmitSurveyMutation();
+  if (state.isPending) return <div>Loading...</div>;
+  if (state.error) return <div role="alert">{errorMessage(state.error)}</div>;
+  if (!state.data || !state.questions.length)
+    return <div>No questions available.</div>;
+  const { survey } = state.data;
+  const currentQuestion = state.questions[state.currentQuestionIndex];
+  const results = state.questions.map((question) => {
+    const answer = state.userAnswers[question.id];
+    const values = Array.isArray(answer)
+      ? answer
+      : typeof answer === 'string'
+        ? [answer]
+        : [];
+    const allowed = new Set(
+      state.answers
+        .filter((option) => option.questionId === question.id)
+        .map((option) => option.answerText),
     );
+    const valid = values
+      .map((value) => value.trim())
+      .filter(
+        (value) =>
+          value && (question.answerType === 'open' || allowed.has(value)),
+      );
+    return {
+      questionId: question.id,
+      questionText: question.questionText,
+      values: valid,
+    };
   });
-
+  const isAllAnswered = results.every(
+    (result, index) =>
+      result.values.length > 0 &&
+      (state.questions[index].answerType === 'multiple' ||
+        result.values.length === 1),
+  );
+  const sendResults = async () => {
+    if (!isAllAnswered || submit.isPending) return;
+    try {
+      await submit.mutateAsync({
+        surveyId,
+        answers: results.map(({ questionId, values }) => ({
+          questionId,
+          values,
+        })),
+      });
+      state.clearDraft();
+      toast.success('Survey results successfully submitted!');
+      navigate(`/theme/${survey.themeId}`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
   return (
     <>
-      <Header username={userData.username} onRefetch={refetch} />
-
+      <Header username={userData.username} />
       <div className="max-w-xl mx-auto p-4 bg-gray-50 rounded-lg shadow-md">
         <h1 className="text-2xl font-bold text-center mb-2 text-purple-800">
-          Survey: {surveyTitle}
+          {survey.title}
         </h1>
-        {!surveyCompleted ? (
+        {!state.surveyCompleted ? (
           <>
             <Question
               question={currentQuestion}
-              answers={answers}
-              singleSelectedOption={singleSelectedOption}
-              multipleSelectedOptions={multipleSelectedOptions}
-              openAnswer={openAnswer}
-              setOpenAnswer={setOpenAnswer}
-              onOptionChange={handleOptionChange}
+              answers={state.answers}
+              singleSelectedOption={state.singleSelectedOption}
+              multipleSelectedOptions={state.multipleSelectedOptions}
+              openAnswer={state.openAnswer}
+              setOpenAnswer={state.setAnswer}
+              onOptionChange={(option) => {
+                if (currentQuestion.answerType === 'multiple')
+                  state.setAnswer(
+                    state.multipleSelectedOptions.includes(option)
+                      ? state.multipleSelectedOptions.filter(
+                          (value) => value !== option,
+                        )
+                      : [...state.multipleSelectedOptions, option],
+                  );
+                else state.setAnswer(option);
+              }}
             />
-
             <QuestionNavigation
-              currentQuestionIndex={currentQuestionIndex}
-              onPrev={handlePrevQuestion}
-              onNext={handleNextQuestion}
-              totalQuestions={questions.length}
-              onComplete={() => setSurveyCompleted(true)}
+              currentQuestionIndex={state.currentQuestionIndex}
+              onPrev={() =>
+                state.setCurrentQuestionIndex(state.currentQuestionIndex - 1)
+              }
+              onNext={() =>
+                state.setCurrentQuestionIndex(state.currentQuestionIndex + 1)
+              }
+              totalQuestions={state.questions.length}
+              onComplete={() => state.setSurveyCompleted(true)}
               isAllAnswered={isAllAnswered}
             />
             <QuestionNumbers
-              questions={questions}
-              currentQuestionIndex={currentQuestionIndex}
-              onClick={setCurrentQuestionIndex}
+              questions={state.questions}
+              currentQuestionIndex={state.currentQuestionIndex}
+              onClick={state.setCurrentQuestionIndex}
             />
-
             <button
-              onClick={() => navigate(-1)}
-              className="mt-4 px-4 py-2 bg-gray-400 text-white rounded-lg hover:bg-gray-500 transition duration-300"
+              onClick={() => navigate(`/theme/${survey.themeId}`)}
+              className="mt-4 px-4 py-2 bg-gray-400 text-white rounded-lg"
             >
               Back to Surveys
             </button>
@@ -187,13 +140,12 @@ const QuestionPage: React.FC<QuestionPageProps> = ({ userData, refetch }) => {
         ) : (
           <SurveyResults
             results={results}
+            isPending={submit.isPending}
             onSend={sendResults}
-            onBack={() => setSurveyCompleted(false)}
+            onBack={() => state.setSurveyCompleted(false)}
           />
         )}
       </div>
     </>
   );
-};
-
-export default QuestionPage;
+}

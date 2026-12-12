@@ -1,49 +1,31 @@
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { refreshToken, useLogoutMutation } from '@/shared/http';
-import { UserData } from '@/entity/user';
+import { setAuthFailureHandler } from '@/shared/api/client';
+import { refreshSession } from './api/auth';
 
-const useAuth = () => {
+export default function useAuth() {
   const queryClient = useQueryClient();
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
-
-  const {
-    data: userData,
-    isLoading,
-    refetch,
-  } = useQuery<UserData | undefined>({
-    queryKey: ['user'],
-    queryFn: () => {
-      return queryClient.getQueryData<UserData>(['user']);
-    },
-    placeholderData: undefined,
-    staleTime: Infinity,
-  });
-
-  const mutationLogout = useLogoutMutation(refetch);
-
   useEffect(() => {
-    const token = localStorage.getItem('token');
-
-    if (token) {
-      refreshToken()
-        .then((response) => {
-          if (response.user) {
-            queryClient.setQueryData(['user'], response.user);
-          }
-        })
-        .catch(() => {
-          mutationLogout.mutate();
-        })
-        .finally(() => {
-          setIsAuthLoading(false);
-        });
-    } else {
-      setIsAuthLoading(false);
+    // Remove credentials and unscoped drafts left by the old client.
+    try {
+      localStorage.removeItem('token');
+      localStorage.removeItem('userAnswers');
+    } catch {
+      /* Storage may be disabled. */
     }
+    setAuthFailureHandler(() => {
+      void queryClient.cancelQueries();
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'user',
+      });
+      queryClient.setQueryData(['user'], null);
+    });
+    return () => setAuthFailureHandler(() => {});
   }, [queryClient]);
-
-  return { userData, isLoading, isAuthLoading, refetch };
-};
-
-export default useAuth;
+  return useQuery({
+    queryKey: ['user'],
+    queryFn: refreshSession,
+    staleTime: Infinity,
+    retry: false,
+  });
+}

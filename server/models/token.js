@@ -1,11 +1,13 @@
 import { DataTypes } from 'sequelize';
-import sequelize from '../router/db-connector.js';
+import sequelize from '../db/connection.js';
 import User from './user.js';
 
 const Token = sequelize.define(
   'token',
   {
     userId: {
+      allowNull: false,
+      unique: true,
       type: DataTypes.INTEGER,
       references: {
         model: User,

@@ -1,30 +1,21 @@
 export default class ApiError extends Error {
-  status;
-  errors;
-
-  constructor(status, message, errors = []) {
+  constructor(statusCode, message) {
     super(message);
-    this.status = status;
-    this.errors = errors;
+    this.statusCode = statusCode;
   }
-
-  static UnauthorizedError(message, errors = []) {
-    return new ApiError(401, message, errors);
+  static UnauthorizedError(message = 'Authentication required') {
+    return new ApiError(401, message);
   }
-
-  static BadRequest(message, errors = []) {
-    return new ApiError(400, message, errors);
+  static BadRequest(message) {
+    return new ApiError(400, message);
   }
-
-  static NotFound(message, errors = []) {
-    return new ApiError(404, message, errors);
+  static NotFound(message) {
+    return new ApiError(404, message);
   }
-
-  static Forbidden(message, errors = []) {
-    return new ApiError(403, message, errors);
+  static Forbidden(message = 'Access denied') {
+    return new ApiError(403, message);
   }
-
-  static InternalServerError(message, errors = []) {
-    return new ApiError(500, message, errors);
+  static Conflict(message) {
+    return new ApiError(409, message);
   }
 }

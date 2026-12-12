@@ -1,30 +1,27 @@
-/* eslint-disable no-undef */
+import { buildApp } from './app.js';
+import { loadConfig } from './config.js';
+import sequelize from './db/connection.js';
+import auth from './services/auth-service.js';
+import themes from './services/theme-service.js';
+import surveys from './services/survey-service.js';
+import results from './services/result-service.js';
 
-import fastify from 'fastify';
-import routes from './router/routes.js';
-import sequelize from './router/db-connector.js';
-import fastifyCookie from '@fastify/cookie';
-import fastifyCors from '@fastify/cors';
-
-const app = fastify();
-(async () => {
-  await sequelize.sync();
-
-  app.register(fastifyCors, {
-    origin: 'http://localhost',
-    credentials: true,
+const config = loadConfig();
+const app = buildApp({
+  config,
+  services: { auth, themes, surveys, results },
+  logger: true,
+});
+app.addHook('onClose', async () => sequelize.close());
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.once(signal, async () => {
+    await app.close();
   });
-  app.register(fastifyCookie, {
-    secret: 'your-secret-key',
-  });
-
-  app.register(routes);
-
-  app.listen({ port: 3000, host: '0.0.0.0' }, (err) => {
-    if (err) {
-      console.log(err);
-      process.exit(1);
-    }
-    console.log(`server listening on ${app.server.address().port}`);
-  });
-})();
+try {
+  await sequelize.authenticate();
+  await app.listen({ port: config.port, host: '0.0.0.0' });
+} catch (error) {
+  app.log.error(error);
+  await app.close();
+  process.exitCode = 1;
+}

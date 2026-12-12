@@ -1,4 +1,4 @@
-import { Question } from '@/entity/question';
+import { Question } from '@/entities/question/model/types';
 import React from 'react';
 
 export interface QuestionNumbersProps {

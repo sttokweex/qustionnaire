@@ -1,28 +1,16 @@
 import React, { useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { Header } from '@/widgets/header';
-import { useSurveyThemes } from '@/shared/http';
-import { Refetch } from '@/shared/types/interfaces';
+import { useSurveyThemes } from '@/entities/surveyTheme/api/queries';
 import AddThemeForm from './AddThemeForm';
 import ThemesList from './ThemesList';
-import 'react-toastify/dist/ReactToastify.css';
-import { UserData } from '@/entity/user';
+import { UserData } from '@/entities/user/model/types';
 
 export interface MainPageProps {
   userData: UserData;
-  refetch: Refetch;
 }
-const MainPage: React.FC<MainPageProps> = ({ userData, refetch }) => {
-  const {
-    data: themes,
-    isLoading,
-    error,
-    refetch: refetchThemes,
-  } = useSurveyThemes();
-
-  useEffect(() => {
-    refetchThemes();
-  }, [refetchThemes]);
+const MainPage: React.FC<MainPageProps> = ({ userData }) => {
+  const { data: themes, isLoading, error } = useSurveyThemes();
 
   useEffect(() => {
     if (error) {
@@ -32,12 +20,11 @@ const MainPage: React.FC<MainPageProps> = ({ userData, refetch }) => {
 
   return (
     <div className="h-screen bg-gray-100 flex flex-col">
-      <Header username={userData.username} onRefetch={refetch} />
+      <Header username={userData.username} />
       <main className="flex-1 p-6 overflow-y-auto flex flex-col">
         {userData.role === 'admin' && (
           <AddThemeForm
             onThemeAdded={() => {
-              refetchThemes();
               toast.success('Theme added successfully!');
             }}
           />

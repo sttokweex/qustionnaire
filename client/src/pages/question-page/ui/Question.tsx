@@ -1,7 +1,7 @@
 import React from 'react';
 
-import { Answer } from '@/entity/answer';
-import { Question } from '@/entity/question';
+import { Answer } from '@/entities/answer/model/types';
+import { Question } from '@/entities/question/model/types';
 
 export interface QuestionProps {
   question: Question;
@@ -32,6 +32,7 @@ const QuestionComponent: React.FC<QuestionProps> = ({
           value={openAnswer}
           onChange={(e) => setOpenAnswer(e.target.value)}
           placeholder="Введите ваш ответ"
+          maxLength={255}
         />
       ) : (
         answers

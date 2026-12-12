@@ -1,7 +1,7 @@
+import { errorMessage } from '@/shared/api/errors';
 import React from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
 
 export interface QuestionWithoutId {
   questionText: string;
@@ -18,16 +18,22 @@ export interface SurveyFormData {
 const SurveyForm: React.FC<{
   onSubmit: (data: SurveyFormData) => Promise<void>;
 }> = ({ onSubmit }) => {
-  const { register, handleSubmit, control, watch, reset } =
-    useForm<SurveyFormData>({
-      defaultValues: {
-        questions: [
-          { questionText: '', answerOptions: '', answerType: 'single' },
-        ],
-        title: '',
-        flag: 'private',
-      },
-    });
+  const {
+    register,
+    handleSubmit,
+    control,
+    watch,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<SurveyFormData>({
+    defaultValues: {
+      questions: [
+        { questionText: '', answerOptions: '', answerType: 'single' },
+      ],
+      title: '',
+      flag: 'private',
+    },
+  });
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -43,10 +49,10 @@ const SurveyForm: React.FC<{
         question.answerOptions
       ) {
         const optionsArray = question.answerOptions
-          .split(',')
+          .split(/\r?\n/)
           .map((opt) => opt.trim());
         const uniqueOptions = Array.from(new Set(optionsArray));
-        question.answerOptions = uniqueOptions.join(', ');
+        question.answerOptions = uniqueOptions.join('\n');
       }
 
       return question;
@@ -62,10 +68,8 @@ const SurveyForm: React.FC<{
         title: '',
         flag: 'private',
       });
-    } catch (error: any) {
-      const errorMessage =
-        error.message || 'Error adding theme. Please try again.';
-      toast.error(errorMessage);
+    } catch (error: unknown) {
+      toast.error(errorMessage(error));
     }
   };
 
@@ -82,6 +86,7 @@ const SurveyForm: React.FC<{
           className="input mb-4 p-2 border border-gray-300 rounded w-full"
           {...register('title')}
           placeholder="Survey title"
+          maxLength={255}
           required
         />
         <div className="flex justify-center mb-4 space-x-6">
@@ -106,6 +111,7 @@ const SurveyForm: React.FC<{
               className="input mb-2 p-2 border border-gray-300 rounded w-full"
               {...register(`questions.${index}.questionText`)}
               placeholder="Question text"
+              maxLength={255}
               required
             />
             <select
@@ -119,10 +125,10 @@ const SurveyForm: React.FC<{
             {['single', 'multiple'].includes(
               answerTypes[index]?.answerType,
             ) && (
-              <input
+              <textarea
                 className="input mb-2 p-2 border border-gray-300 rounded w-full"
                 {...register(`questions.${index}.answerOptions`)}
-                placeholder="Answer options (comma-separated)"
+                placeholder="Answer options (one per line)"
                 required
               />
             )}
@@ -156,6 +162,7 @@ const SurveyForm: React.FC<{
         </button>
         <button
           type="submit"
+          disabled={isSubmitting}
           className="submit-button bg-teal-600 text-white rounded py-2 mb-4 w-full hover:bg-teal-500 transition duration-300"
         >
           Create Survey

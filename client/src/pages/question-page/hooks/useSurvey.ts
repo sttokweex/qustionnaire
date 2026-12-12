@@ -1,111 +1,62 @@
 import { useEffect, useState } from 'react';
-import { useGetQuestions } from '@/shared/http';
-import { Question } from '@/entity/question';
-import { Answer } from '@/entity/answer';
+import { useGetQuestions } from '@/entities/survey/api/queries';
+import { draftKey, parseDraft, Draft } from './draft';
 
-export const useSurvey = (surveyTitle: string) => {
-  const { data, isLoading, error } = useGetQuestions(surveyTitle);
-
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(() => {
-    const savedIndex = localStorage.getItem(
-      `${surveyTitle}_currentQuestionIndex`,
-    );
-
-    return savedIndex ? Number(savedIndex) : 0;
+export const useSurvey = (surveyId: number, userId: number) => {
+  const query = useGetQuestions(surveyId);
+  const key = draftKey(userId, surveyId);
+  const [draft, setDraft] = useState<Draft>(() => {
+    try {
+      return parseDraft(localStorage.getItem(key));
+    } catch {
+      return parseDraft(null);
+    }
   });
-
-  const [userAnswers, setUserAnswers] = useState<{
-    [key: string]: string | string[];
-  }>({});
-
-  const [singleSelectedOption, setSingleSelectedOption] = useState<
-    string | null
-  >(null);
-  const [multipleSelectedOptions, setMultipleSelectedOptions] = useState<
-    string[]
-  >([]);
-  const [openAnswer, setOpenAnswer] = useState<string>('');
-  const [surveyCompleted, setSurveyCompleted] = useState<boolean>(false);
-
+  const [surveyCompleted, setSurveyCompleted] = useState(false);
+  const questions = query.data?.questions || [];
+  const currentQuestionIndex = Math.min(
+    draft.index,
+    Math.max(questions.length - 1, 0),
+  );
+  const currentQuestion = questions[currentQuestionIndex];
+  const value = currentQuestion ? draft.answers[currentQuestion.id] : undefined;
   useEffect(() => {
-    const savedAnswers = localStorage.getItem(`userAnswers`);
-
-    if (savedAnswers) {
-      const parsedAnswers = JSON.parse(savedAnswers);
-      setUserAnswers(parsedAnswers);
-
-      if (data?.questions && currentQuestionIndex < data.questions.length) {
-        const currentQuestionId = data.questions[currentQuestionIndex]?.id;
-
-        if (currentQuestionId) {
-          const previousAnswer = parsedAnswers[currentQuestionId];
-
-          if (Array.isArray(previousAnswer)) {
-            setMultipleSelectedOptions(previousAnswer);
-          } else {
-            setOpenAnswer(previousAnswer || '');
-            setSingleSelectedOption(previousAnswer || null);
-          }
-        }
-      }
+    try {
+      localStorage.setItem(key, JSON.stringify(draft));
+    } catch {
+      /* Continue without persistence when storage is unavailable. */
     }
-  }, [data, currentQuestionIndex]);
-
-  useEffect(() => {
-    localStorage.setItem(`userAnswers`, JSON.stringify(userAnswers));
-    localStorage.setItem(
-      `${surveyTitle}_currentQuestionIndex`,
-      currentQuestionIndex.toString(),
-    );
-  }, [userAnswers, currentQuestionIndex, surveyTitle]);
-
-  useEffect(() => {
-    if (data?.questions && currentQuestionIndex < data.questions.length) {
-      const currentQuestion = data.questions[currentQuestionIndex];
-      const answerKey = currentQuestion.id;
-
-      if (currentQuestion.answerType === 'open') {
-        setUserAnswers((prev) => ({ ...prev, [answerKey]: openAnswer }));
-      } else if (currentQuestion.answerType === 'single') {
-        setUserAnswers((prev) => ({
-          ...prev,
-          [answerKey]: singleSelectedOption,
-        }));
-      } else if (currentQuestion.answerType === 'multiple') {
-        setUserAnswers((prev) => ({
-          ...prev,
-          [answerKey]: multipleSelectedOptions,
-        }));
-      }
-    }
-  }, [
-    openAnswer,
-    singleSelectedOption,
-    multipleSelectedOptions,
-    currentQuestionIndex,
-    data,
-  ]);
-
-  const questions: Question[] = data?.questions || [];
-  const answers: Answer[] = data?.answers || [];
-
+  }, [key, draft]);
+  const setAnswer = (answer: string | string[]) => {
+    if (currentQuestion)
+      setDraft((previous) => ({
+        ...previous,
+        answers: { ...previous.answers, [currentQuestion.id]: answer },
+      }));
+  };
   return {
-    data,
-    isLoading,
-    error,
+    ...query,
+    questions,
+    answers: query.data?.answers || [],
     currentQuestionIndex,
-    setCurrentQuestionIndex,
-    userAnswers,
-    setUserAnswers,
-    singleSelectedOption,
-    setSingleSelectedOption,
-    multipleSelectedOptions,
-    setMultipleSelectedOptions,
-    openAnswer,
-    setOpenAnswer,
+    setCurrentQuestionIndex: (index: number) =>
+      setDraft((previous) => ({
+        ...previous,
+        index: Math.max(0, Math.min(index, questions.length - 1)),
+      })),
+    userAnswers: draft.answers,
+    singleSelectedOption: typeof value === 'string' ? value : null,
+    multipleSelectedOptions: Array.isArray(value) ? value : [],
+    openAnswer: typeof value === 'string' ? value : '',
+    setAnswer,
     surveyCompleted,
     setSurveyCompleted,
-    questions,
-    answers,
+    clearDraft: () => {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* Storage is optional. */
+      }
+    },
   };
 };
